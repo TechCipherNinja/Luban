@@ -9,6 +9,8 @@ export type Metadata = {
     boundingBox?: { min, max };
     layerCount: number;
     renderGcodeFileName: string;
+    // temperature tower: temperature of each block, bottom to top
+    towerTemperatures?: number[];
 }
 
 export class SliceResult {

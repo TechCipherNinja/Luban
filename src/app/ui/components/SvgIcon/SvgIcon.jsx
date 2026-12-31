@@ -6,11 +6,12 @@ import React, { PureComponent } from 'react';
 
 import * as ReactIcons from 'snapmaker-react-icon';
 import MainToolbarAbPosition from './Icons/MainToolbarAbPosition';
+import MainToolbarCalibration from './Icons/MainToolbarCalibration';
 
 import styles from './styles.styl';
 
 // Merge them
-const RawIcons = { ...ReactIcons, MainToolbarAbPosition };
+const RawIcons = { ...ReactIcons, MainToolbarAbPosition, MainToolbarCalibration };
 
 // Strip the deprecated react 17 syntax from snapmaker-react-icon
 // to clean up deprecation warnings

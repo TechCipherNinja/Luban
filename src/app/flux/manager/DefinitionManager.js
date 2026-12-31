@@ -667,6 +667,49 @@ class DefinitionManager {
         return definition;
     }
 
+    /**
+     * Change the flow of a single model relative to the flow of its extruder.
+     * The first layer keeps its normal flow, so bed adhesion doesn't change.
+     */
+    applyModelFlowChange(modelDefinition, extruderDefinition, percent) {
+        const change = (key, factor) => {
+            const current = Number(
+                (extruderDefinition.settings[key] || extruderDefinition.settings.material_flow)?.default_value ?? 100
+            );
+            modelDefinition.settings[key] = {
+                label: key,
+                default_value: Math.round(current * factor * 100) / 100,
+            };
+            if (!modelDefinition.ownKeys.includes(key)) {
+                modelDefinition.ownKeys.push(key);
+            }
+        };
+        const factor = (100 + percent) / 100;
+
+        [
+            'material_flow',
+            'wall_material_flow',
+            'wall_0_material_flow',
+            'wall_x_material_flow',
+            'wall_0_material_flow_roofing',
+            'wall_x_material_flow_roofing',
+            'wall_0_material_flow_flooring',
+            'wall_x_material_flow_flooring',
+            'skin_material_flow',
+            'roofing_material_flow',
+            'flooring_material_flow',
+            'infill_material_flow',
+        ].forEach(key => change(key, factor));
+
+        // CuraEngine multiplies these with the flows above
+        [
+            'material_flow_layer_0',
+            'wall_0_material_flow_layer_0',
+            'wall_x_material_flow_layer_0',
+            'skin_material_flow_layer_0',
+        ].forEach(key => change(key, 1 / factor));
+    }
+
     finalizeExtruderDefinition(
         {
             activeQualityDefinition,

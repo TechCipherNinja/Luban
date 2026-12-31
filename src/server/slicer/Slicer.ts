@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import readline from 'readline';
 
+import { applyTowerTemperatures } from '../../shared/lib/calibration';
 import { generateRandomPathName } from '../../shared/lib/random-utils';
 import DataStorage from '../DataStorage';
 import { HEAD_PRINTING, PRINTING_CONFIG_SUBCATEGORY } from '../constants';
@@ -229,6 +230,18 @@ export default class Slicer extends EventEmitter {
     }
 
     private _postProcess(sliceResult: SliceResult): void {
+        if (this.metadata.towerTemperatures?.length) {
+            try {
+                const gcode = fs.readFileSync(sliceResult.gcodeFilePath, 'utf8');
+                fs.writeFileSync(sliceResult.gcodeFilePath, applyTowerTemperatures(gcode, this.metadata.towerTemperatures));
+            } catch (e) {
+                // Never hand out a tower whose temperatures don't match its labels
+                log.error(`Temperature tower failed: ${e.message}`);
+                this.emit('failed', e.message);
+                return;
+            }
+        }
+
         if (this.version === 0) {
             const gcodeFileLength = processGcodeHeaderAfterCuraEngine(sliceResult.gcodeFilePath, this.metadata, sliceResult);
             sliceResult.gcodeFileLength = gcodeFileLength;

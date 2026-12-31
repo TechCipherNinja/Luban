@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { Box3, Vector3 } from 'three';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree, MeshBVH } from 'three-mesh-bvh';
 
+import { getTowerHeight, parseCalibrationName } from '../../../shared/lib/calibration';
 import { timestamp } from '../../../shared/lib/random-utils';
 import api from '../../api';
 import {
@@ -45,6 +46,7 @@ import { isQualityPresetVisible, PRESET_CATEGORY_CUSTOM } from '../../constants/
 import { controller } from '../../communication/socket-communication';
 import i18n from '../../lib/i18n';
 import log from '../../lib/log';
+import modal from '../../lib/modal';
 import ProgressStatesManager, { getProgressStateManagerInstance, PROCESS_STAGE, STEP_STAGE } from '../../lib/manager/ProgressManager';
 import workerManager from '../../lib/manager/workerManager';
 
@@ -2236,6 +2238,38 @@ export const actions = {
         }
     },
 
+    /**
+     * Replace the models on the plate with calibration models, all printed by one extruder.
+     */
+    loadCalibrationModels: (files: File[], extruderNumber: string) => async (dispatch, getState) => {
+        const meshFileInfos = [];
+        for (const file of files) {
+            const formData = new FormData();
+            formData.append('file', file);
+            const { body: { originalName, uploadName } } = await api.uploadFile(formData, HEAD_PRINTING);
+            meshFileInfos.push({ originalName, uploadName });
+        }
+
+        dispatch(actions.removeAllModels());
+        dispatch(actions.updatePrintMode(PrintMode.Default));
+        // keep the skirt or brim on the same extruder
+        dispatch(actions.updateHelpersExtruder({ adhesion: extruderNumber }));
+
+        const { progressStatesManager } = getState().printing;
+        progressStatesManager.startProgress(PROCESS_STAGE.PRINTING_LOAD_MODEL);
+        await dispatch(actions.generateModel(HEAD_PRINTING, {
+            files: meshFileInfos,
+            sourceType: '3d',
+            sourceWidth: 0,
+            sourceHeight: 0,
+            mode: '3d',
+            transformation: {},
+            extruderConfig: { infill: extruderNumber, shell: extruderNumber },
+            // built from overlapping solids, which the slicer merges
+            skipDamageCheck: true,
+        }));
+    },
+
     setTransformMode: (value) => (dispatch, getState) => {
         const { modelGroup } = getState().printing;
 
@@ -2337,6 +2371,37 @@ export const actions = {
             log.warn('No model(s) to be sliced.');
             return;
         }
+
+        // Temperature tower: temperatures change with height, so nothing else can share the print
+        const calibrationModels = models.map(model => ({ model, info: parseCalibrationName(model.originalName) }));
+        if (calibrationModels.some(({ info }) => info?.type === 'invalid')) {
+            modal({
+                title: i18n._('Calibration'),
+                body: i18n._('The values of this calibration model could not be read from its name. Create a new one.'),
+                cancelTitle: i18n._('key-Modal/Common-OK'),
+            });
+            return;
+        }
+        const tower = calibrationModels
+            .find(({ info }) => info?.type === 'temperature');
+        let towerTemperatures;
+        if (tower) {
+            towerTemperatures = tower.info.temperatures;
+            const towerBox = tower.model.boundingBox;
+            let problem = '';
+            if (models.some(model => model !== tower.model && !(model instanceof PrimeTowerModel))) {
+                problem = 'The temperature tower has to be printed on its own. Remove or hide the other models.';
+            } else if (printMode !== PrintMode.Default) {
+                problem = 'The temperature tower only works in Normal print mode.';
+            } else if (Math.abs((towerBox.max.z - towerBox.min.z) - getTowerHeight(towerTemperatures)) > 0.05) {
+                problem = 'The temperature tower was resized or rotated, so its temperatures no longer line up. Create a new one.';
+            }
+            if (problem) {
+                modal({ title: i18n._('Calibration'), body: i18n._(problem), cancelTitle: i18n._('key-Modal/Common-OK') });
+                return;
+            }
+        }
+
         // update extruder definitions
         const qualityPresets = {
             [LEFT_EXTRUDER]: qualityDefinitions.find(p => p.definitionId === activePresetIds[LEFT_EXTRUDER]),
@@ -2514,6 +2579,7 @@ export const actions = {
             renderGcodeFileName,
             metadata: {
                 printMode: printModesMap[printMode] || 'Default',
+                towerTemperatures,
             },
         };
         controller.slice(params);
@@ -2559,6 +2625,15 @@ export const actions = {
                         extruderLDefinition,
                         extruderRDefinition,
                     );
+
+                    const calibration = parseCalibrationName(item.originalName);
+                    if (calibration?.type === 'flow') {
+                        definitionManager.applyModelFlowChange(
+                            modelDefinition,
+                            item.extruderConfig.shell === LEFT_EXTRUDER_MAP_NUMBER ? extruderLDefinition : extruderRDefinition,
+                            calibration.percent,
+                        );
+                    }
 
                     const originalName = item.originalName;
                     const uploadPath = `${DATA_PREFIX}/${originalName}`;
@@ -4169,7 +4244,8 @@ export const actions = {
             parentModelID = '',
             parentUploadName = '',
             primeTowerTag,
-            isGuideTours = false
+            isGuideTours = false,
+            skipDamageCheck = false
         }
     ) => async (dispatch, getState) => {
         workerManager.stopClipper();
@@ -4270,7 +4346,7 @@ export const actions = {
                 modelGroup.initModelClipper(model);
 
                 const checkResult = checkResultMap.get(model.uploadName);
-                if (checkResult && checkResult.isDamage && !isGuideTours) {
+                if (checkResult && checkResult.isDamage && !isGuideTours && !skipDamageCheck) {
                     promptDamageModel && promptTasks.push({
                         status: 'need-repair-model',
                         model

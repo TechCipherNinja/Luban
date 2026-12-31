@@ -31,6 +31,7 @@ import { CaseConfigGimbal, CaseConfigPenHolder, CaseConfigSM2Gimbal } from '../H
 import MachineMaterialSettings from '../MachineMaterialSettings';
 import { PageMode } from '../PageMode';
 import Workspace from '../Workspace';
+import CalibrationModal from './CalibrationModal';
 import SceneInitialization from './SceneInitialization';
 import StarterGuide from './StarterGuide';
 import { AccessResourceWebState } from '../../../constants/downloadManager';
@@ -81,6 +82,7 @@ function useRenderMainToolBar(pageMode, setPageMode, profileInitialized = false)
     const [showHomePage, setShowHomePage] = useState(false);
     const [showWorkspace, setShowWorkspace] = useState(false);
     const [showMachineMaterialSettings, setShowMachineMaterialSettings] = useState(false);
+    const [showCalibration, setShowCalibration] = useState(false);
     const seriesRef = useRef(series);
     const toolHeadRef = useRef(toolHead);
     const [currentSeries, setCurrentSeries] = useState(series);
@@ -317,6 +319,16 @@ function useRenderMainToolBar(pageMode, setPageMode, profileInitialized = false)
                     }));
                 },
             },
+            {
+                title: i18n._('Calibration'),
+                disabled: !profileInitialized || inProgress || ![PageMode.Default, PageMode.ChangePrintMode].includes(pageMode),
+                type: 'button',
+                name: 'MainToolbarCalibration',
+                action: () => {
+                    setPageMode(PageMode.Default);
+                    setShowCalibration(true);
+                },
+            },
         ];
         // no support browser and some machine/device for now
         const isCaseResourceMachine = (currSeries, currToolHead) => {
@@ -366,7 +378,13 @@ function useRenderMainToolBar(pageMode, setPageMode, profileInitialized = false)
         );
     }
 
-    return [renderHomepage, renderMainToolBar, renderWorkspace, renderMachineMaterialSettings];
+    function renderCalibration() {
+        return showCalibration && (
+            <CalibrationModal onClose={() => setShowCalibration(false)} />
+        );
+    }
+
+    return [renderHomepage, renderMainToolBar, renderWorkspace, renderMachineMaterialSettings, renderCalibration];
 }
 
 function getStarterProject(series, isDual) {
@@ -437,7 +455,7 @@ const Printing: React.FC<PrintMainPageProps> = ({ location }) => {
     const dispatch = useDispatch();
     const history = useHistory();
     const [
-        renderHomepage, renderMainToolBar, renderWorkspace, renderMachineMaterialSettings
+        renderHomepage, renderMainToolBar, renderWorkspace, renderMachineMaterialSettings, renderCalibration
     ] = useRenderMainToolBar(pageMode, setPageMode, !!materialDefinitions.length);
     const modelGroup = useSelector((state: RootState) => state.printing.modelGroup);
     const { qualityDefinitions } = useSelector((state: RootState) => state.printing);
@@ -610,6 +628,7 @@ const Printing: React.FC<PrintMainPageProps> = ({ location }) => {
             {renderHomepage()}
             {renderWorkspace()}
             {renderMachineMaterialSettings()}
+            {renderCalibration()}
             <Thumbnail
                 ref={thumbnail}
                 modelGroup={modelGroup}

@@ -13,6 +13,7 @@ It is based on [rmcc's Luban](https://github.com/rmcc/Luban) 4.16.12, modified f
 - Native CuraEngine 5.14.1 on macOS (Apple Silicon and Intel; needs macOS 15), taken from [UltiMaker Cura](https://github.com/Ultimaker/Cura/releases/tag/5.14.1)
 - Linux CuraEngine ships with the libraries it needs
 - Laser and CNC projects open correctly from the home page
+- Calibration prints: temperature tower and two-step flow test
 - Builds no longer embed the build machine's environment variables
 - Installs next to the official Luban, with its own settings
 
