@@ -13,10 +13,10 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                include:
-                    - { arch: arm64, runner: macos-15 }
-                    - { arch: x64, runner: macos-15-intel }
-        runs-on: ${{ matrix.runner }}
+                arch: [arm64, x64]
+        # Both apps are packaged on Intel: GitHub's Apple Silicon runners are often
+        # unavailable. The arm64 slicing engine can't be run here, only inspected.
+        runs-on: macos-15-intel
         steps:
             - uses: actions/checkout@v4
               with:
@@ -28,10 +28,23 @@ jobs:
             - name: Check that the slicing engines start
               run: |
                   E=node_modules/@snapmaker/snapmaker-lunar/engine
-                  "$E/MacOS-${{ matrix.arch }}/CuraEngine" help
+                  "$E/MacOS-x64/CuraEngine" help
                   "$E/MacOS/LunarTPP" help
             - run: npm run build
             - run: npm run build:mac-${{ matrix.arch }}
+            - name: Check the finished app's processor type and signatures
+              run: |
+                  set -euo pipefail
+                  WANT=${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}
+                  APP=$(find output -maxdepth 2 -name '*.app' | head -1)
+                  ENGINE=$(find "$APP" -type d -path '*snapmaker-lunar/engine/MacOS-${{ matrix.arch }}')
+                  for f in "$APP"/Contents/MacOS/* "$ENGINE"/*; do
+                      echo "$f: $(lipo -archs "$f")"
+                      lipo -archs "$f" | grep -qw "$WANT"
+                      codesign --verify --strict "$f"
+                  done
+                  codesign --verify --deep --strict "$APP"
+                  codesign -dv "$APP" 2>&1 | grep -E 'Identifier|Signature|flags'
             - uses: actions/upload-artifact@v4
               with:
                   name: Luban-Custom-mac-${{ matrix.arch }}
