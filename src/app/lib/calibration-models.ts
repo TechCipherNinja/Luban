@@ -1,5 +1,6 @@
 import {
-    getFlowFileName, getTowerFileName, getTowerHeight, getTowerTemperatures, TOWER_BASE_HEIGHT, TOWER_BLOCK_HEIGHT
+    ADVANCE_BLOCK_HEIGHT, getAdvanceFileName, getAdvanceValues, getFlowFileName, getTowerFileName, getTowerHeight,
+    getTowerTemperatures, TOWER_BASE_HEIGHT, TOWER_BLOCK_HEIGHT
 } from '../../shared/lib/calibration';
 
 type Point = [number, number, number];
@@ -41,6 +42,7 @@ const BARS: { [name: string]: [number, number, number, number] } = {
     bottomLeft: [0, STROKE, 0, 4],
     bottomRight: [4 - STROKE, 4, 0, 4],
     plus: [1.5, 2.5, 1.5, 5.5],
+    dot: [1.4, 2.6, 0, 1.2],
 };
 const CHARACTERS: { [char: string]: string[] } = {
     0: ['top', 'bottom', 'topLeft', 'topRight', 'bottomLeft', 'bottomRight'],
@@ -55,6 +57,7 @@ const CHARACTERS: { [char: string]: string[] } = {
     9: ['top', 'middle', 'bottom', 'topLeft', 'topRight', 'bottomRight'],
     '-': ['middle'],
     '+': ['middle', 'plus'],
+    '.': ['dot'],
 };
 
 function textWidth(text: string): number {
@@ -125,6 +128,55 @@ export function buildTemperatureTower(start: number, end: number, step: number):
 }
 
 /**
+ * Thin-walled ring with a sharp nose: bulges, gaps and rounding at the corners show
+ * whether the pressure advance of a block is too low or too high.
+ */
+export function buildAdvanceTower(start: number, end: number, step: number): ArrayBuffer {
+    const values: number[] = getAdvanceValues(start, end, step);
+    const height = getTowerHeight(values, ADVANCE_BLOCK_HEIGHT);
+    const thickness = 1.6;
+
+    const outer: Array<[number, number]> = [[0, 0], [55, 0], [80, 20], [55, 40], [0, 40]];
+    // Same outline moved inwards by the wall thickness
+    const inner = outer.map((point, i): [number, number] => {
+        const previous = outer[(i + outer.length - 1) % outer.length];
+        const next = outer[(i + 1) % outer.length];
+        const normal = (a: [number, number], b: [number, number]) => {
+            const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            return [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
+        };
+        const n1 = normal(previous, point);
+        const n2 = normal(point, next);
+        const scale = thickness / (1 + n1[0] * n2[0] + n1[1] * n2[1]);
+        return [point[0] + (n1[0] + n2[0]) * scale, point[1] + (n1[1] + n2[1]) * scale];
+    });
+
+    const triangles = prism(
+        [[-4, -5], [57, -5], [87, 20], [57, 45], [-4, 45]], 0, TOWER_BASE_HEIGHT,
+        (x, y, z) => [x, y, z]
+    );
+    const bottom = TOWER_BASE_HEIGHT / 2;
+    outer.forEach((_, i) => {
+        const j = (i + 1) % outer.length;
+        const at = ([x, y]: [number, number], z: number): Point => [x, y, z];
+        const quad = (a: Point, b: Point, c: Point, d: Point) => triangles.push([a, b, c], [a, c, d]);
+        quad(at(outer[i], bottom), at(outer[j], bottom), at(outer[j], height), at(outer[i], height));
+        quad(at(inner[j], bottom), at(inner[i], bottom), at(inner[i], height), at(inner[j], height));
+        quad(at(outer[i], height), at(outer[j], height), at(inner[j], height), at(inner[i], height));
+        quad(at(outer[j], bottom), at(outer[i], bottom), at(inner[i], bottom), at(inner[j], bottom));
+    });
+
+    const textScale = 0.8;
+    values.forEach((value, index) => {
+        const z = TOWER_BASE_HEIGHT + index * ADVANCE_BLOCK_HEIGHT + 1.2;
+        for (const [x0, x1, y0, y1] of textBars(String(value))) {
+            triangles.push(...box(14 + x0 * textScale, 14 + x1 * textScale, -0.6, 0.5, z + y0 * textScale, z + y1 * textScale));
+        }
+    });
+    return toBinaryStl(triangles);
+}
+
+/**
  * Flat patch with its flow change on a tab in front of it.
  */
 export function buildFlowPatch(percent: number): ArrayBuffer {
@@ -142,6 +194,10 @@ export function buildFlowPatch(percent: number): ArrayBuffer {
 
 export function createTemperatureTowerFile(start: number, end: number, step: number): File {
     return new File([buildTemperatureTower(start, end, step)], getTowerFileName(start, end, step));
+}
+
+export function createAdvanceTowerFile(start: number, end: number, step: number): File {
+    return new File([buildAdvanceTower(start, end, step)], getAdvanceFileName(start, end, step));
 }
 
 export function createFlowTestFiles(percents: number[]): File[] {

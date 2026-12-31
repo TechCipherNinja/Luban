@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import readline from 'readline';
 
-import { applyTowerTemperatures } from '../../shared/lib/calibration';
+import { applyPressureAdvance, applyTower, restorePressureAdvance } from '../../shared/lib/calibration';
 import { generateRandomPathName } from '../../shared/lib/random-utils';
 import DataStorage from '../DataStorage';
 import { HEAD_PRINTING, PRINTING_CONFIG_SUBCATEGORY } from '../constants';
@@ -230,13 +230,25 @@ export default class Slicer extends EventEmitter {
     }
 
     private _postProcess(sliceResult: SliceResult): void {
-        if (this.metadata.towerTemperatures?.length) {
+        const { tower, pressureAdvance = [], defaultPressureAdvance } = this.metadata;
+        const changedExtruders = pressureAdvance.map((k, extruder) => (k > 0 ? extruder : -1)).filter(extruder => extruder >= 0);
+        if (tower || changedExtruders.length) {
             try {
-                const gcode = fs.readFileSync(sliceResult.gcodeFilePath, 'utf8');
-                fs.writeFileSync(sliceResult.gcodeFilePath, applyTowerTemperatures(gcode, this.metadata.towerTemperatures));
+                let gcode = fs.readFileSync(sliceResult.gcodeFilePath, 'utf8');
+                if (tower) {
+                    gcode = applyTower(gcode, tower);
+                } else {
+                    gcode = applyPressureAdvance(gcode, pressureAdvance);
+                }
+                if (tower?.type === 'advance') {
+                    gcode = restorePressureAdvance(gcode, [0, 1], defaultPressureAdvance);
+                } else if (!tower) {
+                    gcode = restorePressureAdvance(gcode, changedExtruders, defaultPressureAdvance);
+                }
+                fs.writeFileSync(sliceResult.gcodeFilePath, gcode);
             } catch (e) {
-                // Never hand out a tower whose temperatures don't match its labels
-                log.error(`Temperature tower failed: ${e.message}`);
+                // Never hand out a tower whose values don't match its labels
+                log.error(`Calibration tower failed: ${e.message}`);
                 this.emit('failed', e.message);
                 return;
             }

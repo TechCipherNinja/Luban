@@ -3,12 +3,14 @@ import { find } from 'lodash';
 import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
-import { FLOW_COARSE, FLOW_FINE, getTowerHeight, getTowerTemperatures, MIN_TEMPERATURE } from '../../../../shared/lib/calibration';
+import {
+    ADVANCE_BLOCK_HEIGHT, FLOW_COARSE, FLOW_FINE, getAdvanceValues, getTowerHeight, getTowerTemperatures, MAX_PRESSURE_ADVANCE, MIN_TEMPERATURE
+} from '../../../../shared/lib/calibration';
 import { LEFT_EXTRUDER_MAP_NUMBER, RIGHT_EXTRUDER_MAP_NUMBER } from '../../../constants';
 import { isDualExtruder } from '../../../constants/machines';
 import { RootState } from '../../../flux/index.def';
 import { actions as printingActions } from '../../../flux/printing';
-import { createFlowTestFiles, createTemperatureTowerFile } from '../../../lib/calibration-models';
+import { createAdvanceTowerFile, createFlowTestFiles, createTemperatureTowerFile } from '../../../lib/calibration-models';
 import i18n from '../../../lib/i18n';
 import log from '../../../lib/log';
 import { SnapmakerArtisanMachine, SnapmakerJ1Machine } from '../../../machines';
@@ -20,6 +22,7 @@ enum TestType {
     Temperature = 'temperature',
     FlowCoarse = 'flow-coarse',
     FlowFine = 'flow-fine',
+    Advance = 'advance',
 }
 
 interface CalibrationModalProps {
@@ -38,7 +41,8 @@ const CalibrationModal: React.FC<CalibrationModalProps> = ({ onClose }) => {
     const { materialDefinitions, defaultMaterialId, defaultMaterialIdRight, modelGroup } = useSelector((state: RootState) => state.printing);
     const { series, size, toolHead } = useSelector((state: RootState) => state.machine);
     const isDual = isDualExtruder(toolHead.printingToolhead);
-    const maxTemperature = [SnapmakerArtisanMachine.identifier, SnapmakerJ1Machine.identifier].includes(series) ? 300 : 260;
+    const isArtisanOrJ1 = [SnapmakerArtisanMachine.identifier, SnapmakerJ1Machine.identifier].includes(series);
+    const maxTemperature = isArtisanOrJ1 ? 300 : 260;
 
     const [type, setType] = useState(TestType.Temperature);
     const [extruder, setExtruder] = useState(LEFT_EXTRUDER_MAP_NUMBER);
@@ -55,7 +59,12 @@ const CalibrationModal: React.FC<CalibrationModalProps> = ({ onClose }) => {
     const [end, setEnd] = useState(Math.max(printTemperature - 20, MIN_TEMPERATURE));
     const [step, setStep] = useState(5);
 
+    const [advanceStart, setAdvanceStart] = useState(0);
+    const [advanceEnd, setAdvanceEnd] = useState(0.08);
+    const [advanceStep, setAdvanceStep] = useState(0.01);
+
     const isTemperature = type === TestType.Temperature;
+    const isAdvance = type === TestType.Advance;
     const percents = type === TestType.FlowCoarse ? FLOW_COARSE : FLOW_FINE;
 
     let problem = '';
@@ -65,6 +74,17 @@ const CalibrationModal: React.FC<CalibrationModalProps> = ({ onClose }) => {
             const temperatures = getTowerTemperatures(start, end, step);
             const height = getTowerHeight(temperatures);
             summary = `${temperatures.length} blocks, ${height} mm tall. ${start}°C is at the bottom, ${end}°C at the top.`;
+            if (height > size.z) {
+                problem = 'The tower is taller than this machine can print.';
+            }
+        } catch (e) {
+            problem = e.message;
+        }
+    } else if (isAdvance) {
+        try {
+            const values = getAdvanceValues(advanceStart, advanceEnd, advanceStep);
+            const height = getTowerHeight(values, ADVANCE_BLOCK_HEIGHT);
+            summary = `${values.length} blocks, ${height} mm tall. ${advanceStart} is at the bottom, ${advanceEnd} at the top.`;
             if (height > size.z) {
                 problem = 'The tower is taller than this machine can print.';
             }
@@ -81,7 +101,14 @@ const CalibrationModal: React.FC<CalibrationModalProps> = ({ onClose }) => {
         setCreating(true);
         setCreateError('');
         try {
-            const files = isTemperature ? [createTemperatureTowerFile(start, end, step)] : createFlowTestFiles(percents);
+            let files;
+            if (isTemperature) {
+                files = [createTemperatureTowerFile(start, end, step)];
+            } else if (isAdvance) {
+                files = [createAdvanceTowerFile(advanceStart, advanceEnd, advanceStep)];
+            } else {
+                files = createFlowTestFiles(percents);
+            }
             await dispatch(printingActions.loadCalibrationModels(files, extruder));
             onClose();
         } catch (e) {
@@ -99,6 +126,7 @@ const CalibrationModal: React.FC<CalibrationModalProps> = ({ onClose }) => {
                     <Radio value={TestType.Temperature}>{i18n._('Temperature tower')}</Radio>
                     <Radio value={TestType.FlowCoarse}>{i18n._('Flow, step 1')}</Radio>
                     <Radio value={TestType.FlowFine}>{i18n._('Flow, step 2')}</Radio>
+                    {isArtisanOrJ1 && <Radio value={TestType.Advance}>{i18n._('Pressure advance')}</Radio>}
                 </Radio.Group>
 
                 {isDual && (
@@ -127,15 +155,29 @@ const CalibrationModal: React.FC<CalibrationModalProps> = ({ onClose }) => {
                     </>
                 )}
 
+                {isAdvance && (
+                    <>
+                        <Row label={i18n._('Bottom value')}>
+                            <Input value={advanceStart} min={0} max={MAX_PRESSURE_ADVANCE} onChange={setAdvanceStart} />
+                        </Row>
+                        <Row label={i18n._('Top value')}>
+                            <Input value={advanceEnd} min={0} max={MAX_PRESSURE_ADVANCE} onChange={setAdvanceEnd} />
+                        </Row>
+                        <Row label={i18n._('Change per block')}>
+                            <Input value={advanceStep} min={0.001} max={0.1} onChange={setAdvanceStep} />
+                        </Row>
+                    </>
+                )}
+
                 <div className="margin-top-16">
                     {problem || createError
                         ? <span className="color-red-1">{i18n._(problem || createError)}</span>
                         : summary}
                 </div>
                 <div className="margin-top-8">
-                    {isTemperature
-                        ? i18n._('Pick the block with the cleanest bridge, overhang and least stringing, then set that temperature in the material settings.')
-                        : i18n._('Pick the patch with the smoothest top. New flow = current flow × (100 + number on the patch) ÷ 100. Set it in the material settings; after step 1, run step 2 to fine-tune.')}
+                    {isTemperature && i18n._('Pick the block with the cleanest bridge, overhang and least stringing, then set that temperature in the material settings.')}
+                    {isAdvance && i18n._('Look at the corners, mainly the sharp nose. Too low: corners bulge. Too high: gaps or thin lines around the corners. Pick the sharpest block and enter its number as Pressure Advance (K) in the material settings, under Flow. Stop the print if the extruder clicks or the head stutters.')}
+                    {!isTemperature && !isAdvance && i18n._('Pick the patch with the smoothest top. New flow = current flow × (100 + number on the patch) ÷ 100. Set it in the material settings; after step 1, run step 2 to fine-tune.')}
                 </div>
                 {existing > 0 && (
                     <div className="margin-top-8">

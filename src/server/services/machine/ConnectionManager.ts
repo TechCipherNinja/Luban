@@ -242,7 +242,11 @@ class ConnectionManager {
         if (this.machineInstance) {
             log.info(`instance = ${this.machineInstance.constructor.name}`);
             log.info('On preparing machine instance...');
-            await this.machineInstance.onPrepare();
+            try {
+                await this.machineInstance.onPrepare();
+            } catch (e) {
+                log.error(`Failed to prepare machine instance: ${e?.stack || e}`);
+            }
         }
     };
 

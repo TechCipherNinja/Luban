@@ -9,8 +9,12 @@ export type Metadata = {
     boundingBox?: { min, max };
     layerCount: number;
     renderGcodeFileName: string;
-    // temperature tower: temperature of each block, bottom to top
-    towerTemperatures?: number[];
+    // calibration tower: value of each block, bottom to top
+    tower?: { type: 'temperature' | 'advance'; values: number[]; blockHeight: number };
+    // pressure advance by extruder, 0 to leave it alone
+    pressureAdvance?: number[];
+    // pressure advance to go back to when the print is done
+    defaultPressureAdvance?: number;
 }
 
 export class SliceResult {

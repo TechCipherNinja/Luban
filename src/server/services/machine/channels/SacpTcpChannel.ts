@@ -228,14 +228,14 @@ class SacpTcpChannel extends SacpChannelBase {
                 return false;
             }
         } else {
-            // Force close the socket connection.
-            this.sacpClient?.dispose();
-            this.client && this.client.destroy();
-            if (this.client.destroyed) {
-                return true;
-            } else {
-                return false;
+            // Force close the socket connection. Tell the machine first, without waiting for its
+            // reply, otherwise its screen keeps showing that Luban is connected.
+            if (this.sacpClient && this.client.writable) {
+                this.sacpClient.wifiConnectionClose().catch(() => { /* connection is going away */ });
             }
+            this.sacpClient?.dispose();
+            this.client.destroySoon();
+            return true;
         }
     }
 

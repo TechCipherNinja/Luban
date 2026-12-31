@@ -119,8 +119,12 @@ class SacpChannelBase extends Channel implements
     private filamentActionModule = null;
 
     private moduleInfos: { [key: string]: ModuleInfo | ModuleInfo[] } = {};
+
+    /**
+     * Get module by identifier. If there are several of the same kind, get the first one.
+     */
     private getModule(key: string): ModuleInfo | undefined {
-        const value = this.getModule(key);
+        const value = this.moduleInfos[key];
         if (!value) return undefined;
         return Array.isArray(value) ? value[0] : value;
     }
@@ -1353,12 +1357,13 @@ class SacpChannelBase extends Channel implements
         extruderIndex = Number(extruderIndex);
 
         const modules = this.moduleInfos && (
-            this.getModule(DUAL_EXTRUDER_TOOLHEAD_FOR_SM2)
-            || this.getModule(DUAL_EXTRUDER_TOOLHEAD_FOR_ARTISAN)
-            || this.getModule(SINGLE_EXTRUDER_TOOLHEAD_FOR_SM2)
+            this.moduleInfos[DUAL_EXTRUDER_TOOLHEAD_FOR_SM2]
+            || this.moduleInfos[DUAL_EXTRUDER_TOOLHEAD_FOR_ARTISAN]
+            // J1 reports two single extruders, so this one can be a list
+            || this.moduleInfos[SINGLE_EXTRUDER_TOOLHEAD_FOR_SM2]
         );
         if (!modules) {
-            return null;
+            return { module: null, extruderIndex };
         }
 
         let targetModule: ModuleInfo = null;

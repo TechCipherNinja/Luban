@@ -87,7 +87,7 @@ import { actions as appGlobalActions } from '../app-global';
 import { actions as operationHistoryActions } from '../operation-history';
 // eslint-disable-next-line import/no-cycle
 import SimplifyModelOperation from '../../scene/operations/SimplifyModelOperation';
-import { SnapmakerArtisanMachine, SnapmakerOriginalExtendedMachine, SnapmakerOriginalMachine } from '../../machines';
+import { SnapmakerArtisanMachine, SnapmakerJ1Machine, SnapmakerOriginalExtendedMachine, SnapmakerOriginalMachine } from '../../machines';
 
 
 let initEventFlag = false;
@@ -438,6 +438,15 @@ function setMachineSavedPresetIds(series, presetIds) {
     machinePresetIds[series] = presetIds;
     machineStore.set('preset_ids', JSON.stringify(machinePresetIds));
 }
+
+// Normal pressure advance (M900), for machines known to support it.
+// J1: default of the firmware. Artisan: set by our start G-code (DefinitionManager).
+const DEFAULT_PRESSURE_ADVANCE = {
+    [SnapmakerJ1Machine.identifier]: 0.02,
+    [SnapmakerArtisanMachine.identifier]: 0.035,
+};
+
+const getPressureAdvance = (material) => Number(material?.settings?.material_linear_advance_k?.default_value) || 0;
 
 let initPromise: Promise<void> = null;
 
@@ -2372,7 +2381,7 @@ export const actions = {
             return;
         }
 
-        // Temperature tower: temperatures change with height, so nothing else can share the print
+        // Towers change a value with height, so nothing else can share the print
         const calibrationModels = models.map(model => ({ model, info: parseCalibrationName(model.originalName) }));
         if (calibrationModels.some(({ info }) => info?.type === 'invalid')) {
             modal({
@@ -2382,19 +2391,19 @@ export const actions = {
             });
             return;
         }
-        const tower = calibrationModels
-            .find(({ info }) => info?.type === 'temperature');
-        let towerTemperatures;
+        const tower = calibrationModels.find(({ info }) => info && includes(['temperature', 'advance'], info.type));
+        const defaultPressureAdvance = DEFAULT_PRESSURE_ADVANCE[series];
         if (tower) {
-            towerTemperatures = tower.info.temperatures;
             const towerBox = tower.model.boundingBox;
             let problem = '';
             if (models.some(model => model !== tower.model && !(model instanceof PrimeTowerModel))) {
-                problem = 'The temperature tower has to be printed on its own. Remove or hide the other models.';
+                problem = 'The calibration tower has to be printed on its own. Remove or hide the other models.';
             } else if (printMode !== PrintMode.Default) {
-                problem = 'The temperature tower only works in Normal print mode.';
-            } else if (Math.abs((towerBox.max.z - towerBox.min.z) - getTowerHeight(towerTemperatures)) > 0.05) {
-                problem = 'The temperature tower was resized or rotated, so its temperatures no longer line up. Create a new one.';
+                problem = 'The calibration tower only works in Normal print mode.';
+            } else if (Math.abs((towerBox.max.z - towerBox.min.z) - getTowerHeight(tower.info.values, tower.info.blockHeight)) > 0.05) {
+                problem = 'The calibration tower was resized or rotated, so its values no longer line up. Create a new one.';
+            } else if (tower.info.type === 'advance' && defaultPressureAdvance === undefined) {
+                problem = 'Pressure advance is only available for the Snapmaker J1 and Artisan.';
             }
             if (problem) {
                 modal({ title: i18n._('Calibration'), body: i18n._(problem), cancelTitle: i18n._('key-Modal/Common-OK') });
@@ -2579,7 +2588,12 @@ export const actions = {
             renderGcodeFileName,
             metadata: {
                 printMode: printModesMap[printMode] || 'Default',
-                towerTemperatures,
+                tower: tower?.info,
+                defaultPressureAdvance,
+                pressureAdvance: defaultPressureAdvance === undefined ? [] : [
+                    getPressureAdvance(materialDefinitions[indexL]),
+                    isDual ? getPressureAdvance(materialDefinitions[indexR]) : 0,
+                ],
             },
         };
         controller.slice(params);

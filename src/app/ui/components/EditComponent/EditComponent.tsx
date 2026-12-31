@@ -58,10 +58,27 @@ const EditComponent: React.FC<EditComponentProps> = React.memo(({
     };
 
     const handleGlobalClick = useCallback(() => {
+        // Clicking elsewhere cancels: these values control heaters and motors, so
+        // they are only sent when confirmed.
         if (!showOverlay) return;
-        handleSubmit(inputValue);
         setShowOverlay(false);
-    }, [showOverlay, handleSubmit, inputValue]);
+    }, [showOverlay]);
+
+    const handlePressEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
+        // `inputValue` is only updated on blur, so read what has been typed
+        let value = parseFloat(event.currentTarget.value);
+        if (Number.isNaN(value)) {
+            return;
+        }
+        if (inputMin !== undefined) {
+            value = Math.max(value, inputMin);
+        }
+        if (inputMax !== undefined) {
+            value = Math.min(value, inputMax);
+        }
+        handleSubmit(value);
+        setShowOverlay(false);
+    };
 
     useEffect(() => {
         window.addEventListener('click', handleGlobalClick);
@@ -110,7 +127,7 @@ const EditComponent: React.FC<EditComponentProps> = React.memo(({
                             min={inputMin}
                             size="small"
                             onChange={handleInputChange}
-                            onPressEnter={() => handleSubmit(inputValue)}
+                            onPressEnter={handlePressEnter}
                         />
                     </div>
                     <div className="button-part position-absolute z-index-1 right-1 bottom-minus-34">

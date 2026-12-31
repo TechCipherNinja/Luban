@@ -5,6 +5,7 @@ import DataStorage from '../DataStorage';
 import pkg from '../../package.json';
 import logger from '../lib/logger';
 import { ConfigV1Regex, ConfigV1Suffix } from '../constants';
+import { MAX_PRESSURE_ADVANCE } from '../../shared/lib/calibration';
 
 const log = logger('service:definition');
 
@@ -44,6 +45,26 @@ const printingProfileLevel = {};
 // [category: string]: Array<string>
 // category -> category keys
 const materialProfileLevel = {};
+
+/**
+ * Settings of our own, added to the material settings that come with the print settings package.
+ */
+const EXTRA_MATERIAL_FLOW_SETTINGS = {
+    material_linear_advance_k: {
+        label: 'Pressure Advance (K)',
+        description: 'Evens out corners and line ends at high speed (M900, also called Linear Advance). '
+            + 'For Snapmaker J1 and Artisan only. 0 uses the normal value (J1: 0.02, Artisan: 0.035). '
+            + 'Find the best value with the pressure advance tower in Calibration.',
+        type: 'float',
+        default_value: 0,
+        min: 0,
+        max: MAX_PRESSURE_ADVANCE,
+        visible: true,
+        filter: ['basic', 'all'],
+        settable_per_mesh: false,
+        settable_per_extruder: true,
+    },
+};
 
 export class DefinitionLoader {
     definitionId = '';
@@ -164,6 +185,10 @@ export class DefinitionLoader {
         }
 
         // settings
+        const materialFlow = definitionId === 'snapmaker_modify_0' && json.settings?.material?.children?.flow;
+        if (materialFlow) {
+            materialFlow.children = { ...materialFlow.children, ...EXTRA_MATERIAL_FLOW_SETTINGS };
+        }
         if (json.settings) {
             this.loadJSONSettings(definitionId, json.settings);
         }
