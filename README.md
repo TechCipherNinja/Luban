@@ -7,7 +7,14 @@ The software also provides G-code generation support for 3D models, laser engrav
 
 Our goal is to provide a multi-functional 3D software, while making it as accessible and customizable as possible for new users / beginners.
 
-**This is a customized version, not the [original authored by Snapmaker](https://github.com/Snapmaker/Luban)**
+**This is a customized version, not the [original authored by Snapmaker](https://github.com/Snapmaker/Luban).**
+It is based on [rmcc's Luban](https://github.com/rmcc/Luban) 4.16.12, modified from December 2026:
+
+- Native CuraEngine 5.14.1 on macOS (Apple Silicon and Intel; needs macOS 15), taken from [UltiMaker Cura](https://github.com/Ultimaker/Cura/releases/tag/5.14.1)
+- Linux CuraEngine ships with the libraries it needs
+- Laser and CNC projects open correctly from the home page
+- Builds no longer embed the build machine's environment variables
+- Installs next to the official Luban, with its own settings
 
 
 The software is inspired by [cncjs](https://github.com/cncjs/cncjs) by cheton.
@@ -20,7 +27,7 @@ The software is inspired by [cncjs](https://github.com/cncjs/cncjs) by cheton.
 
 ### Run released applications
 
-You can download latest releases of software under the ["**Releases**"](https://github.com/rmcc/Luban/releases) section.
+You can download latest releases of software under the ["**Releases**"](https://github.com/TechCipherNinja/Luban/releases) section.
 It's recommended to use a stable release version unless you want to do some modifications on the source code.
 
 For Linux distros (Debian for example), you may need to run following commands to install dependencies for Luban:

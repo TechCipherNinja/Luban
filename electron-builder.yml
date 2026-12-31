@@ -1,6 +1,6 @@
-appId: com.snapmaker.luban
-productName: Snapmaker Luban
-executableName: snapmaker-luban
+appId: io.github.techcipherninja.luban
+productName: Luban Custom
+executableName: luban-custom
 
 directories:
     buildResources: build
@@ -29,19 +29,23 @@ asarUnpack:
 #
 publish:
     - provider: github
-      repo: https://github.com/rmcc/Luban
+      repo: https://github.com/TechCipherNinja/Luban
 
 #
 # platforms and targets
 #
 mac:
-    artifactName: Snapmaker-Luban-${version}-mac-${arch}.${ext}
+    artifactName: Luban-Custom-${version}-mac-${arch}.${ext}
     category: public.app-category.productivity
     target:
         - dmg
         - zip
     icon: build/electron/snapmaker-luban.icns
-    hardenedRuntime: true
+    # No paid Apple certificate: sign ad hoc so it still runs on Apple Silicon
+    identity: "-"
+    hardenedRuntime: false
+    # Minimum required by the bundled CuraEngine
+    minimumSystemVersion: "15.0"
     gatekeeperAssess: false
     entitlements: build/entitlements.mac.plist
     entitlementsInherit: build/entitlements.mac.plist
@@ -62,7 +66,7 @@ dmg:
           y: 344
 
 win:
-    artifactName: Snapmaker-Luban-${version}-win-${arch}.${ext}
+    artifactName: Luban-Custom-${version}-win-${arch}.${ext}
     target:
         - nsis
     verifyUpdateCodeSignature: false
@@ -75,7 +79,7 @@ nsis:
     allowToChangeInstallationDirectory: true
 
 linux:
-    artifactName: Snapmaker-luban-${version}-linux-${arch}.${ext}
+    artifactName: Luban-Custom-${version}-linux-${arch}.${ext}
     category: Utility
     maintainer: Ricardo Cerqueira <snapmaker@cerqueira.org>
     target:
@@ -91,7 +95,7 @@ deb:
 
 rpm:
     # snapmaker-luban-X.Y.Z-linux.x86_64.rpm
-    artifactName: Snapmaker-luban-${version}-linux.${arch}.${ext}
+    artifactName: Luban-Custom-${version}-linux.${arch}.${ext}
 
 #
 # Hooks

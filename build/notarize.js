@@ -7,7 +7,7 @@ module.exports = async function notarizing(context) {
         return;
     }
 
-    if (!process.env.CI) {
+    if (!process.env.CI || !process.env.APPLEID) {
         return;
     }
 

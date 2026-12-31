@@ -60,12 +60,13 @@ module.exports = {
     },
     optimization: {
         minimize: true,
-        minimizer: [new TerserPlugin()],
+        minimizer: [new TerserPlugin({ parallel: 1 })],
     },
     plugins: [
         new webpack.DefinePlugin({
-            'process.env': JSON.stringify(process.env || {}),
-            'global.process.env': JSON.stringify(process.env || {})
+            // Only expose NODE_ENV. Embedding all of process.env would bake every
+            // environment variable of the build machine (tokens included) into the app.
+            'process.env.NODE_ENV': JSON.stringify('production')
         }),
         new AntdDayjsWebpackPlugin({
             preset: 'antd'

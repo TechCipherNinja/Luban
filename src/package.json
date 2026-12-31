@@ -19,7 +19,7 @@
     "@babel/runtime": "^7.29.17",
     "@electron/remote": "^2.1.4",
     "@gatsbyjs/potrace": "^3.0.0",
-    "@snapmaker/snapmaker-lunar": "file:modified-modules/snapmaker-snapmaker-lunar-1.5.1.tgz",
+    "@snapmaker/snapmaker-lunar": "file:modified-modules/snapmaker-snapmaker-lunar-1.6.0.tgz",
     "@snapmaker/snapmaker-sacp-sdk": "0.1.1",
     "@xmldom/xmldom": "^0.8.2",
     "bcryptjs": "^3.0.3",

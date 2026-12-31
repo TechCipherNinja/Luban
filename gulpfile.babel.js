@@ -52,6 +52,10 @@ export {
     development,
     serverBuildDevelopment,
     serverStartDevelopment,
-    production
+    production,
+    serverCopyProduction,
+    serverBuildProduction,
+    appCopyProduction,
+    appBuildProduction
 };
 export default production;

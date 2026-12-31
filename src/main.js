@@ -16,6 +16,11 @@ import pkg from './package.json';
 
 log.setLevel(log.levels.INFO);
 
+// Keep settings apart from the official Luban, so both can be installed side by side
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+    app.setPath('userData', path.join(app.getPath('appData'), 'luban-custom'));
+}
+
 const config = new Store();
 const userDataDir = app.getPath('userData');
 global.luban = {

@@ -67,7 +67,7 @@ function getAutoUpdateProviderOptions() {
     // Use Github as default auto update server
     return {
         provider: 'github',
-        owner: 'rmcc',
+        owner: 'TechCipherNinja',
         repo: 'Luban',
         // url: 'https://github.com/Snapmaker/Luban/releases/latest/download',
     };

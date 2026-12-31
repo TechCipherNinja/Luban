@@ -1,0 +1,39 @@
+name: Build Mac app
+
+on:
+    workflow_dispatch:
+    push:
+        branches: [my-luban]
+
+permissions:
+    contents: read
+
+jobs:
+    mac:
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { arch: arm64, runner: macos-15 }
+                    - { arch: x64, runner: macos-15-intel }
+        runs-on: ${{ matrix.runner }}
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  submodules: true
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            - run: npm install
+            - name: Check that the slicing engines start
+              run: |
+                  E=node_modules/@snapmaker/snapmaker-lunar/engine
+                  "$E/MacOS-${{ matrix.arch }}/CuraEngine" help
+                  "$E/MacOS/LunarTPP" help
+            - run: npm run build
+            - run: npm run build:mac-${{ matrix.arch }}
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: Luban-Custom-mac-${{ matrix.arch }}
+                  path: output/*.dmg
+                  if-no-files-found: error

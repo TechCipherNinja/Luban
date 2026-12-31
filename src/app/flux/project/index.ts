@@ -81,6 +81,18 @@ const INITIAL_STATE = {
 };
 const ACTION_UPDATE_STATE = 'EDITOR_ACTION_UPDATE_STATE';
 
+/**
+ * The laser/CNC canvas is created when its page mounts. React 18 renders route
+ * changes asynchronously, so a project opened from the home page can get here
+ * before the canvas exists.
+ */
+const waitForCanvas = async (modState, timeout = 10000) => {
+    const deadline = Date.now() + timeout;
+    while (modState?.SVGActions && !modState.SVGActions.svgContentGroup && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+};
+
 export const actions = {
     updateState: (headType, state) => {
         return {
@@ -279,7 +291,10 @@ export const actions = {
         const { modelGroup } = modState;
         modelGroup.removeAllModels();
 
-        await modState?.SVGActions?.svgContentGroup.removeAllElements();
+        if (envHeadType === HEAD_CNC || envHeadType === HEAD_LASER) {
+            await waitForCanvas(modState);
+        }
+        await modState?.SVGActions?.svgContentGroup?.removeAllElements();
         // eslint-disable-next-line prefer-const
         let { models, toolpaths, materials, origin, coordinateMode, coordinateSize, machineInfo, ...restState } = envObj;
         if (envHeadType === HEAD_CNC || envHeadType === HEAD_LASER) {
@@ -751,7 +766,7 @@ export const actions = {
 
         modState.toolPathGroup && modState.toolPathGroup.deleteAllToolPaths();
         modState.modelGroup.removeAllModels();
-        modState.SVGActions && modState.SVGActions.svgContentGroup.removeAllElements();
+        modState.SVGActions?.svgContentGroup?.removeAllElements();
         UniApi.Window.setOpenedFile();
 
         return true;
