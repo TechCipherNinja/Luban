@@ -232,6 +232,7 @@ class ToolPathGroup {
                 ...options,
                 modelGroup: this.modelGroup
             });
+            toolPath.getPassesBefore = this.getPassesBefore;
             this.toolPaths.push(toolPath);
             this.toolPathObjects.add(toolPath.object);
             this.selectToolPathById(toolPath.id);
@@ -240,6 +241,35 @@ class ToolPathGroup {
             toolPath.getGenerateToolPathTask();
         }
         return toolPath;
+    }
+
+    /**
+     * Passes of the same carving that come before a tool path in the list.
+     *
+     * Looked up each time, so when a pass is hidden, deleted or changed, the ones after it are
+     * generated for the wood that will really be there.
+     */
+    private getPassesBefore = (toolPath: ToolPath) => {
+        const passes = [];
+        for (const other of this.toolPaths) {
+            if (other === toolPath || other.id === toolPath.id) break;
+            const isSameCarving = other.gcodeConfig.autoCarve?.planId === toolPath.gcodeConfig.autoCarve?.planId
+                && other.gcodeConfig.targetDepth === toolPath.gcodeConfig.targetDepth
+                && other.gcodeConfig.sliceMode === toolPath.gcodeConfig.sliceMode;
+            if (isSameCarving && other.visible && other.hasVisibleModels()) {
+                passes.push({ gcodeConfig: other.gcodeConfig, toolParams: other.toolParams });
+            }
+        }
+        return passes;
+    };
+
+    /** Passes that follow a changed pass are out of date */
+    private checkAutoCarvePasses() {
+        for (const toolPath of this.toolPaths) {
+            if (toolPath.gcodeConfig.autoCarve) {
+                toolPath.checkoutToolPathStatus();
+            }
+        }
     }
 
     public addSelectedToolpathColor(withoutSelection = false) {
@@ -301,6 +331,7 @@ class ToolPathGroup {
         this.toolPaths[index] = this.toolPaths[index - 1];
         this.toolPaths[index - 1] = toolPath;
 
+        this.checkAutoCarvePasses();
         this._updated();
     }
 
@@ -319,6 +350,7 @@ class ToolPathGroup {
         this.toolPaths[index] = this.toolPaths[index + 1];
         this.toolPaths[index + 1] = toolPath;
 
+        this.checkAutoCarvePasses();
         this._updated();
     }
 
@@ -336,6 +368,7 @@ class ToolPathGroup {
         const toolPath = this.toolPaths.splice(index, 1)[0];
         this.toolPaths.unshift(toolPath);
 
+        this.checkAutoCarvePasses();
         this._updated();
     }
 
@@ -353,6 +386,7 @@ class ToolPathGroup {
         const toolPath = this.toolPaths.splice(index, 1)[0];
         this.toolPaths.push(toolPath);
 
+        this.checkAutoCarvePasses();
         this._updated();
     }
 
@@ -366,6 +400,7 @@ class ToolPathGroup {
 
         this.selectToolPathById(null);
 
+        this.checkAutoCarvePasses();
         this._updated();
     }
 
@@ -450,6 +485,7 @@ class ToolPathGroup {
             // toolPath.commitGenerateToolPath();
         }
 
+        this.checkAutoCarvePasses();
         this._updated();
         return toolPath;
     }

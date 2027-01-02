@@ -26,6 +26,91 @@ import { actions as projectActions } from '../project';
 import { SnapmakerRayMachine } from '../../machines';
 
 let toastId;
+
+// G-code for a single bit. The caller waits for these, they are not the G-code of the project.
+export const PER_BIT_TASK = 'per-bit:';
+
+/**
+ * Task that turns tool paths into G-code.
+ */
+export const createGcodeTask = (headType, toolPaths) => (dispatch, getState) => {
+    const { coordinateMode, lockingBlockPosition } = getState()[headType];
+    const jobOffsetMode: JobOffsetMode = getState()[headType].jobOffsetMode;
+    const { setupCoordinateMethod, isConnected } = getState().workspace;
+
+    const { size, toolHead } = getState().machine;
+    const activeMachine: Machine = getState().machine.activeMachine;
+
+    const origin: Origin = getState()[headType].origin;
+
+    const currentToolHead = headType === HEAD_CNC ? toolHead.cncToolhead : toolHead.laserToolhead;
+
+    // Fixme: Hard-cord for Ray, need specify which type gcode for firmware
+    let motorMode;
+    if (activeMachine.identifier === SnapmakerRayMachine.identifier) {
+        motorMode = (setupCoordinateMethod === SetupCoordinateMethod.Manually || !isConnected) ? MotorPowerMode.SHUTAll : MotorPowerMode.STAYPOWER;
+    }
+
+    return {
+        taskId: uuid(),
+        headType: headType,
+        data: {
+            toolPaths,
+            size,
+            toolHead: currentToolHead,
+            origin: (origin.type === OriginType.CNCLockingBlock ? `position${lockingBlockPosition}` : coordinateMode.value),
+            jobOffsetMode,
+            series: activeMachine?.identifier,
+            metadata: activeMachine?.metadata,
+            motorMode
+        }
+    };
+};
+
+/**
+ * G-code file made by the server, as the workspace expects it.
+ */
+export const toGcodeFile = (gcodeFile, renderGcodeFileName: string) => {
+    const boundingBox = new Box3(
+        new Vector3(gcodeFile.boundingBox.min.x, gcodeFile.boundingBox.min.y, gcodeFile.boundingBox.min.z),
+        new Vector3(gcodeFile.boundingBox.max.x, gcodeFile.boundingBox.max.y, gcodeFile.boundingBox.max.z),
+    );
+
+    return {
+        name: gcodeFile.name,
+        uploadName: gcodeFile.name,
+        size: gcodeFile.size,
+        lastModified: gcodeFile.lastModified,
+        boundingBox: boundingBox,
+        estimatedTime: gcodeFile.estimatedTime,
+        thumbnail: gcodeFile.thumbnail,
+        renderGcodeFileName: renderGcodeFileName,
+        type: gcodeFile.header[';header_type'],
+        work_speed: gcodeFile.header[';work_speed(mm/minute)'],
+        estimated_time: gcodeFile.header[';estimated_time(s)'],
+
+        // cnc
+        jog_speed: gcodeFile.header[';jog_speed(mm/minute)'],
+        power: gcodeFile.header[';power(%)'],
+        is_rotate: gcodeFile.header[';is_rotate'] === 'true',
+        gcodeAxisWorkRange: {
+            max: {
+                x: gcodeFile.header[';max_x(mm)'],
+                y: gcodeFile.header[';max_y(mm)'],
+                z: gcodeFile.header[';max_z(mm)'],
+                b: gcodeFile.header[';max_b(mm)']
+            },
+            min: {
+                x: gcodeFile.header[';min_x(mm)'],
+                y: gcodeFile.header[';min_y(mm)'],
+                z: gcodeFile.header[';min_z(mm)'],
+                b: gcodeFile.header[';min_b(mm)']
+            }
+        },
+        motorMode: gcodeFile.header[';motorMode']
+    };
+};
+
 export const processActions = {
     /**
      * Re-generate tool paths for tool path objects.
@@ -410,21 +495,8 @@ export const processActions = {
      */
     commitGenerateGcode: (headType) => {
         return (dispatch, getState) => {
-            const {
-                toolPathGroup,
-                progressStatesManager,
-                coordinateMode,
-                lockingBlockPosition,
-            } = getState()[headType];
-            const jobOffsetMode: JobOffsetMode = getState()[headType].jobOffsetMode;
-            const { setupCoordinateMethod, isConnected } = getState().workspace;
+            const { toolPathGroup, progressStatesManager } = getState()[headType];
 
-            const { size, toolHead } = getState().machine;
-            const activeMachine: Machine = getState().machine.activeMachine;
-
-            const origin: Origin = getState()[headType].origin;
-
-            const currentToolHead = headType === HEAD_CNC ? toolHead.cncToolhead : toolHead.laserToolhead;
             const toolPaths = toolPathGroup.getCommitGenerateGcodeInfos();
             if (!toolPaths || toolPaths.length === 0) {
                 return;
@@ -440,26 +512,7 @@ export const processActions = {
                 })
             );
 
-            // Fixme: Hard-cord for Ray, need specify which type gcode for firmware
-            let motorMode;
-            if (activeMachine.identifier === SnapmakerRayMachine.identifier) {
-                motorMode = (setupCoordinateMethod === SetupCoordinateMethod.Manually || !isConnected) ? MotorPowerMode.SHUTAll : MotorPowerMode.STAYPOWER;
-            }
-
-            controller.commitGcodeTask({
-                taskId: uuid(),
-                headType: headType,
-                data: {
-                    toolPaths,
-                    size,
-                    toolHead: currentToolHead,
-                    origin: (origin.type === OriginType.CNCLockingBlock ? `position${lockingBlockPosition}` : coordinateMode.value),
-                    jobOffsetMode,
-                    series: activeMachine?.identifier,
-                    metadata: activeMachine?.metadata,
-                    motorMode
-                }
-            });
+            controller.commitGcodeTask(dispatch(createGcodeTask(headType, toolPaths)));
         };
     },
 
@@ -495,46 +548,9 @@ export const processActions = {
         modelGroup.estimatedTime = gcodeFile.estimatedTime;
         toolPathGroup.showSimulationObject(false);
 
-        const boundingBox = new Box3(
-            new Vector3(gcodeFile.boundingBox.min.x, gcodeFile.boundingBox.min.y, gcodeFile.boundingBox.min.z),
-            new Vector3(gcodeFile.boundingBox.max.x, gcodeFile.boundingBox.max.y, gcodeFile.boundingBox.max.z),
-        );
-
         dispatch(baseActions.updateState(headType, {
             isChangedAfterGcodeGenerating: false,
-            gcodeFile: {
-                name: gcodeFile.name,
-                uploadName: gcodeFile.name,
-                size: gcodeFile.size,
-                lastModified: gcodeFile.lastModified,
-                boundingBox: boundingBox,
-                estimatedTime: gcodeFile.estimatedTime,
-                thumbnail: gcodeFile.thumbnail,
-                renderGcodeFileName: renderGcodeFileName,
-                type: gcodeFile.header[';header_type'],
-                work_speed: gcodeFile.header[';work_speed(mm/minute)'],
-                estimated_time: gcodeFile.header[';estimated_time(s)'],
-
-                // cnc
-                jog_speed: gcodeFile.header[';jog_speed(mm/minute)'],
-                power: gcodeFile.header[';power(%)'],
-                is_rotate: gcodeFile.header[';is_rotate'] === 'true',
-                gcodeAxisWorkRange: {
-                    max: {
-                        x: gcodeFile.header[';max_x(mm)'],
-                        y: gcodeFile.header[';max_y(mm)'],
-                        z: gcodeFile.header[';max_z(mm)'],
-                        b: gcodeFile.header[';max_b(mm)']
-                    },
-                    min: {
-                        x: gcodeFile.header[';min_x(mm)'],
-                        y: gcodeFile.header[';min_y(mm)'],
-                        z: gcodeFile.header[';min_z(mm)'],
-                        b: gcodeFile.header[';min_b(mm)']
-                    }
-                },
-                motorMode: gcodeFile.header[';motorMode']
-            },
+            gcodeFile: toGcodeFile(gcodeFile, renderGcodeFileName),
             stage: STEP_STAGE.CNC_LASER_GENERATING_GCODE,
             isGcodeGenerating: false,
             progress: progressStatesManager.updateProgress(STEP_STAGE.CNC_LASER_GENERATING_GCODE, 1)

@@ -17,7 +17,8 @@ export enum WorkerMethods {
     loadSize = 'loadSize',
     processImage = 'processImage',
     imageRemap = 'imageRemap',
-    svgClipping = 'svgClipping'
+    svgClipping = 'svgClipping',
+    planCarving = 'planCarving'
     // LUBAN worker methods END
 }
 

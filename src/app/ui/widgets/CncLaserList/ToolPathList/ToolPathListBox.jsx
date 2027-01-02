@@ -14,9 +14,11 @@ import i18n from '../../../../lib/i18n';
 import { normalizeNameDisplay } from '../../../../lib/normalize-range';
 import TipTrigger from '../../../components/TipTrigger';
 import ToolPathConfigurations from '../../../views/ToolPathConfigurations/ToolPathConfigurations';
+import AutoCarveModal from '../../../views/ToolPathConfigurations/cnc/AutoCarveModal';
 import ToolPathFastConfigurations from '../../../views/ToolPathConfigurations/ToolPathFastConfigurations';
 
 import {
+    HEAD_CNC,
     PAGE_EDITOR,
     PAGE_PROCESS,
     DISPLAYED_TYPE_TOOLPATH
@@ -160,6 +162,7 @@ const ToolPathListBox = (props) => {
     const selectedFirstToolPathId = selectedToolPathIDArray.length === 1 ? selectedToolPathIDArray[0] : null;
     const selectedFirstToolPath = toolPaths.find(d => d.id === selectedFirstToolPathId);
     const [editingToolpath, setEditingToolpath] = useState(null);
+    const [showAutoCarve, setShowAutoCarve] = useState(false);
     const contextMenuRef = useRef(null);
     const contextMenuArrangementDisabled = (toolPaths.length === 1);
     const actions = {
@@ -360,8 +363,21 @@ const ToolPathListBox = (props) => {
                     >
                         {i18n._('key-CncLaser/ToolPathList/Button/-Create Toolpath')}
                     </Button>
+                    {props.headType === HEAD_CNC && (
+                        <Button
+                            type="primary"
+                            priority="level-two"
+                            width="100%"
+                            className="margin-top-8"
+                            onClick={() => setShowAutoCarve(true)}
+                            disabled={isOnABPosition || inProgress}
+                        >
+                            {i18n._('Auto Toolpaths')}
+                        </Button>
+                    )}
                 </div>
             </div>
+            {showAutoCarve && <AutoCarveModal onClose={() => setShowAutoCarve(false)} />}
             <ContextMenu
                 id="toolPathListBoxContextmenu"
                 ref={contextMenuRef}

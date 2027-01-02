@@ -4,8 +4,10 @@ import PropTypes from 'prop-types';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 
+import { getShortName, groupByBit } from '../../../../shared/lib/cnc-bits';
 import {
     DISPLAYED_TYPE_TOOLPATH,
+    HEAD_CNC,
     PAGE_EDITOR,
     PAGE_PROCESS,
 } from '../../../constants';
@@ -14,6 +16,7 @@ import { RootState } from '../../../flux/index.def';
 import { actions as projectActions } from '../../../flux/project';
 import gcodeActions from '../../../flux/workspace/actions-gcode';
 import i18n from '../../../lib/i18n';
+import log from '../../../lib/log';
 import modal from '../../../lib/modal';
 import UniApi from '../../../lib/uni-api';
 import { SnapmakerRayMachine } from '../../../machines';
@@ -63,6 +66,27 @@ const Output: React.FC<OutputViewProps> = (props) => {
     const dispatch = useDispatch();
     const thumbnail = useRef();
 
+    // A file has no stop for changing the bit, so each bit gets its own
+    const bits = headType === HEAD_CNC
+        ? groupByBit(toolPathGroup.toolPaths.filter(toolPath => toolPath.visible && toolPath.hasVisibleModels()))
+        : [];
+    const hasBitChange = bits.length > 1;
+    const [isWritingFiles, setIsWritingFiles] = useState(false);
+
+    const runPerBit = async (task) => {
+        setIsWritingFiles(true);
+        try {
+            await task();
+        } catch (e) {
+            log.error(e);
+            modal({
+                title: i18n._('key-CncLaser/G-codeAction-Export G-code to File'),
+                body: i18n._(e.message)
+            });
+        }
+        setIsWritingFiles(false);
+    };
+
     const actions = {
         switchToEditPage: () => {
             if (displayedType === DISPLAYED_TYPE_TOOLPATH) {
@@ -80,6 +104,18 @@ const Output: React.FC<OutputViewProps> = (props) => {
 
         onExport: () => {
             if (gcodeFile === null) {
+                return;
+            }
+            if (hasBitChange) {
+                runPerBit(async () => {
+                    const folder = await dispatch(editorActions.exportGcodePerBit());
+                    if (folder) {
+                        modal({
+                            title: i18n._('key-CncLaser/G-codeAction-Export G-code to File'),
+                            body: `${i18n._('Saved one file for each bit in:')} ${folder}`
+                        });
+                    }
+                });
                 return;
             }
             dispatch(projectActions.exportFile(gcodeFile.uploadName, gcodeFile.renderGcodeFileName));
@@ -132,12 +168,19 @@ const Output: React.FC<OutputViewProps> = (props) => {
         loadGcodeOptions?.renderImmediately,
     ]);
 
+    const onLoadBitToWorkspace = async (index: number) => runPerBit(async () => {
+        const file = await dispatch(editorActions.generateGcodeForBit(index));
+        await dispatch(gcodeActions.renderGcodeFile(file, true, loadGcodeOptions?.renderImmediately || false));
+        setShowWorkspace(true);
+        window.scrollTo(0, 0);
+    });
+
     useEffect(() => {
         UniApi.Event.on('appbar-menu:cnc-laser.export-gcode', actions.onExport);
         return () => {
             UniApi.Event.off('appbar-menu:cnc-laser.export-gcode', actions.onExport);
         };
-    }, [gcodeFile]);
+    }, [gcodeFile, hasBitChange]);
 
     useEffect(() => {
         if (previewFailed) {
@@ -180,20 +223,33 @@ const Output: React.FC<OutputViewProps> = (props) => {
 
     const menu = (
         <Menu>
-            <Menu.Item
-                disabled={shouldRenderToolPaths || !hasModel || workflowState === 'running' || isGcodeGenerating || gcodeFile === null}
-                onClick={onLoadGcodeToWorkspace}
-            >
-                <div className={classNames('align-c', 'padding-vertical-4')}>
-                    {i18n._('key-CncLaser/G-codeAction-Load G-code to Workspace')}
-                </div>
-            </Menu.Item>
+            {hasBitChange && bits.map((toolPaths, index) => (
+                <Menu.Item
+                    key={toolPaths[0].id}
+                    disabled={!hasModel || workflowState === 'running' || isGcodeGenerating || isWritingFiles || gcodeFile === null}
+                    onClick={async () => onLoadBitToWorkspace(index)}
+                >
+                    <div className={classNames('align-c', 'padding-vertical-4')}>
+                        {`${i18n._('Load to Workspace:')} ${index + 1} ${getShortName(toolPaths[0].toolParams.definitionName)}`}
+                    </div>
+                </Menu.Item>
+            ))}
+            {!hasBitChange && (
+                <Menu.Item
+                    disabled={shouldRenderToolPaths || !hasModel || workflowState === 'running' || isGcodeGenerating || gcodeFile === null}
+                    onClick={onLoadGcodeToWorkspace}
+                >
+                    <div className={classNames('align-c', 'padding-vertical-4')}>
+                        {i18n._('key-CncLaser/G-codeAction-Load G-code to Workspace')}
+                    </div>
+                </Menu.Item>
+            )}
             <Menu.Item
                 disabled={shouldRenderToolPaths || !hasModel || workflowState === 'running' || isGcodeGenerating || gcodeFile === null}
                 onClick={actions.onExport}
             >
                 <div className={classNames('align-c', 'padding-vertical-4')}>
-                    {i18n._('key-CncLaser/G-codeAction-Export G-code to File')}
+                    {hasBitChange ? i18n._('Export a File for Each Bit') : i18n._('key-CncLaser/G-codeAction-Export G-code to File')}
                 </div>
             </Menu.Item>
         </Menu>

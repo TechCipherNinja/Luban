@@ -3,21 +3,45 @@ import { throttle } from 'lodash';
 
 import { generateRandomPathName } from '../../../../shared/lib/random-utils';
 import { SOURCE_TYPE_RASTER, TOOLPATH_TYPE_VECTOR } from '../../../constants';
+import { AutoCarver, isAutoCarve } from '../../../lib/CncAutoCarve';
 import slice from '../../../slicer/call-engine';
 import logger from '../../../lib/logger';
 import sendMessage from '../utils/sendMessage';
 
 const log = logger('worker:generateToolPath');
 
+/**
+ * Passes made by the Auto button. They know what the passes before them have cut, which the engine doesn't.
+ */
+const generateAutoCarveToolPath = async (carver: AutoCarver, task) => {
+    const filenames = [];
+    for (const modelInfo of task.data) {
+        const toolPath = await carver.generate(modelInfo);
+        const filename = generateRandomPathName('json');
+        fs.writeFileSync(`${process.env.Tmpdir}/${filename}`, JSON.stringify(toolPath), 'utf8');
+        filenames.push(filename);
+    }
+    return { taskId: task.taskId, filenames };
+};
+
 const generateLaserToolPathFromEngine = async (allTasks, onProgress) => {
     // const allResultPromise = [];
     const toolPathLength = allTasks?.length;
+    const carver = new AutoCarver();
+    let completed = 0;
     const allResultPromise = allTasks.map(async task => {
         const modelInfos = task.data;
         if (!modelInfos || modelInfos?.length === 0) {
             return Promise.reject(new Error('modelInfo is empty.'));
         }
         const { taskId } = task;
+        if (modelInfos.every(isAutoCarve)) {
+            modelInfos.forEach((modelInfo) => { modelInfo.identifier = task.identifier; });
+            const result = await generateAutoCarveToolPath(carver, task);
+            completed++;
+            sendMessage({ status: 'progress', value: completed / toolPathLength });
+            return result;
+        }
         for (const modelInfo of modelInfos) {
             const { headType, type, sourceType } = modelInfo;
             if ([TOOLPATH_TYPE_VECTOR + SOURCE_TYPE_RASTER].includes(type + sourceType)) {

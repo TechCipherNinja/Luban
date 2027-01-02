@@ -65,6 +65,9 @@ class ToolPath {
 
     public modelGroup: ModelGroup;
 
+    // Passes that are cut before this one, see ToolPathGroup.getPassesBefore
+    public getPassesBefore: (toolPath: ToolPath) => object[] | null = () => null;
+
     public constructor(options) {
         const {
             id,
@@ -377,6 +380,7 @@ class ToolPath {
                 gcodeConfig: this.gcodeConfig,
                 toolParams: this.toolParams,
                 materials: this.materials,
+                ...(this.gcodeConfig.autoCarve ? { restPasses: this.getPassesBefore(this) } : {}),
             };
 
             taskInfos.push(taskInfo);

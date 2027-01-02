@@ -64,7 +64,8 @@ import VisibleOperation2D from '../operation-history/VisibleOperation2D';
 import { baseActions } from './actions-base';
 
 /* eslint-disable-next-line import/no-cycle */
-import { processActions } from './actions-process';
+import { carvingActions } from './actions-carving';
+import { PER_BIT_TASK, processActions } from './actions-process';
 /* eslint-disable-next-line import/no-cycle */
 import { actions as operationHistoryActions } from '../operation-history';
 /* eslint-disable-next-line import/no-cycle */
@@ -276,6 +277,7 @@ export const actions = {
     ...baseActions,
 
     ...processActions,
+    ...carvingActions,
 
     _init: headType => (dispatch, getState) => {
         const { modelGroup, toolPathGroup, initFlag } = getState()[headType];
@@ -513,7 +515,7 @@ export const actions = {
             });
 
             controller.on('taskCompleted:generateGcode', taskResult => {
-                if (headType !== taskResult.headType) {
+                if (headType !== taskResult.headType || `${taskResult.taskId}`.startsWith(PER_BIT_TASK)) {
                     return;
                 }
                 dispatch(processActions.onGenerateGcode(headType, taskResult));

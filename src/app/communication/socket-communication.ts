@@ -91,6 +91,8 @@ class SocketCommunication {
         'taskCompleted:generateGcode': [],
         'taskCompleted:processImage': [],
         'taskCompleted:svgClipping': [],
+        'taskProgress:planCarving': [],
+        'taskCompleted:planCarving': [],
         'taskProgress:generateViewPath': [],
         'taskCompleted:generateViewPath': [],
         'taskProgress:cutModel': [],
@@ -311,6 +313,10 @@ class SocketCommunication {
 
     public commitGcodeTask(task) {
         socketController.emit('taskCommit:generateGcode', task);
+    }
+
+    public commitPlanCarving(task) {
+        socketController.emit('taskCommit:planCarving', task);
     }
 
     public commitProcessImage(task) {

@@ -1,5 +1,6 @@
 import { cloneDeep, noop } from 'lodash';
 
+import { correctCncDefinition } from '../../../shared/lib/cnc-bits';
 import { timestamp } from '../../../shared/lib/random-utils';
 import {
     COORDINATE_MODE_BOTTOM_CENTER,
@@ -168,7 +169,7 @@ export const actions = {
         // await definitionManager.init(HEAD_CNC, currentMachine.configPathname[HEAD_CNC]);
 
         dispatch(editorActions.updateState(HEAD_CNC, {
-            toolDefinitions: await definitionManager.getConfigDefinitions(),
+            toolDefinitions: (await definitionManager.getConfigDefinitions()).map(correctCncDefinition),
             activeToolListDefinition: definitionManager?.activeDefinition,
             defaultDefinitions: definitionManager?.defaultDefinitions
         }));

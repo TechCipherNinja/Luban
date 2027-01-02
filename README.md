@@ -15,6 +15,8 @@ It is based on [rmcc's Luban](https://github.com/rmcc/Luban) 4.16.12, modified f
 - Laser and CNC projects open correctly from the home page
 - Calibration prints: temperature tower, two-step flow test and pressure advance tower
 - Pressure advance (K) per material, for J1 and Artisan
+- Auto Toolpaths for CNC: picks the bits and makes roughing, finishing and detail passes for 3D models, flat or rotary
+- CNC G-code is split into one file per bit, so a pass never runs with the wrong bit
 - Connecting to J1 and Artisan over Wi-Fi works again
 - Temperatures typed in the Workspace are only sent when confirmed
 - Builds no longer embed the build machine's environment variables
